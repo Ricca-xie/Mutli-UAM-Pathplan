@@ -582,6 +582,8 @@ class ACMultiWrapper(gym.Wrapper):
             #         # print("step, 未有进展，则停止")
 
         if any(new_dones.values()):
+            for _id, _val in new_dones.items():
+                new_dones[_id] = True
             self.actru_trajectory = self.ac_history_pos
 
         # Writer

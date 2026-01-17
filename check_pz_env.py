@@ -44,7 +44,7 @@ def make_pz_envs(
 if __name__ == '__main__':
     # env_name = "berlin_UAM"
     env_name = "beijing_UAM"
-    speed = 220 # 60: 50*50, 100: 30*30 # 160:70*70 # 220：50*50
+    speed = 160 # 60: 50*50, 100: 30*30 # 160:70*70 # 220：50*50
     sumo_cfg = path_convert(f"./sumo_envs/{env_name}/{env_name}.sumocfg")
     net_file = path_convert(f"./sumo_envs/{env_name}/{env_name}.net.xml")
     log_file = path_convert(f'./check_log/{env_name}')
@@ -97,7 +97,12 @@ if __name__ == '__main__':
         state, info = env.reset()
         done = False
         while not done:
-            random_action = {_ac_ids:np.random.randint(7) for _ac_ids in ['drone_1', 'drone_2']}
+            # random_action = {
+            #     _ac_ids:np.random.randint(7) for _ac_ids in ['drone_1', 'drone_2']
+            # }
+            random_action = {
+                _ac_ids:0 for _ac_ids in ['drone_1', 'drone_2']
+            }
             observations, rewards, terminations, truncations, infos = env.step(random_action)
             done = all(terminations.values())
 

@@ -55,7 +55,7 @@
     "drone_2": 8
   },
   "passenger_len": 2,
-  "speed": 220,
+  "speed": 160,
   "snir_min": -20,
   "features_dim": 2048,
   "num_seconds": 500,

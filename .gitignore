@@ -1,0 +1,57 @@
+# =========================
+# OS / Editor
+# =========================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# JetBrains IDEs
+.idea/
+*.iml
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+.env/
+.env*/
+.venv/
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Large files
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.npz
+
+# =========================
+# Results / Figures
+# =========================
+real_time/
+sumo_envs/
+eval_image/
+check_log/
+tensorboard_mappo/
+*.pdf
+*.png
+*.jpg
+

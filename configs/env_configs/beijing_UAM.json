@@ -13,7 +13,7 @@
     "drone_2": {
       "aircraft_type": "drone",
       "action_type": "horizontal_multi_movement",
-      "position": [5000, 4000, 100],
+      "position": [5000, 3500, 100],
       "speed": 160,
       "heading": [1, 1, 0],
       "communication_range": 60,
@@ -26,8 +26,8 @@
     "num_seconds": 500,
     "passenger_seq": {
       "step_0": [
-        [[9710, 8100], [6594, 7563]],
-        [[8894, 7055], [3400, 5720]]
+        [[8894, 7055], [13500, 8563]],
+        [[3400, 5720], [5500, 9600]]
       ]
     }
   },

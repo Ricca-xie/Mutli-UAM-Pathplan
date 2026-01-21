@@ -9,8 +9,10 @@ class ActorNetwork(nn.Module):
         self.action_size = action_size
         self.mlp = nn.Sequential(
             nn.Linear(self.input_dim, 256),
+            nn.LayerNorm(256),
             nn.ReLU(),
             nn.Linear(256, 128),
+            nn.LayerNorm(128),
             nn.ReLU(),
             nn.Linear(128, action_size)
         )

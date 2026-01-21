@@ -61,6 +61,7 @@ def train(exp_config_path:str, num_envs:int=1):
         exp_config = json.load(file)
     env_config = load_environment_config(exp_config['environment_json'])
     device = f'cuda:{env_config["cuda_id"]}' if torch.cuda.is_available() else 'cpu'
+    print(f'device: {device}')
 
     # 超参数设置
     num_envs = num_envs # 同时开启的环境个数
@@ -251,6 +252,6 @@ if __name__ == "__main__":
     scenario_name = "beijing"
     model_name = "local_all_mlp" # local_all_mlp
     train(
-        num_envs=2, # 同时开启的环境数
+        num_envs=10, # 同时开启的环境数
         exp_config_path=path_convert(f'./configs/exp_configs/{model_name}.json')
     )

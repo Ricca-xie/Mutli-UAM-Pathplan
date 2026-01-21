@@ -340,7 +340,7 @@ class ACMultiWrapper(gym.Wrapper):
     def reward_wrapper(self, states, infos, done, actions) -> Tuple[float, bool, dict or None]:
         """自定义 reward 的计算
         """
-        reward = 0
+        total_reward = 0  # 汇总所有飞机的本步奖励
         time_done = done
         rewards_dict, dones_dict = {},{}
         aircraft = states['aircraft']
@@ -351,6 +351,8 @@ class ACMultiWrapper(gym.Wrapper):
         passen_num = np.sum(passen_mask == 0)
 
         for ac_idx, (aircraft_id, aircraft_info) in enumerate(aircraft.items()):
+            ac_reward = 0  # 仅记录该飞机的增量奖励
+            ac_done=False
             aircraft_pos = aircraft_info["position"]
             action = actions[aircraft_id][-1] # (speed, heading)
             _x, _y, _h = round(aircraft_pos[0]), round(aircraft_pos[1]), round(aircraft_pos[2])
@@ -367,20 +369,20 @@ class ACMultiWrapper(gym.Wrapper):
                 y_scale = 0
 
             step_reward = -1  # 每步惩罚
-            reward += step_reward
+            ac_reward += step_reward
 
             # 惩罚ac飞出边界
             if _x < 0 or _x > self.x_max:
-                bound_reward = -5
-                reward += bound_reward
-                done = True
+                bound_reward = -100
+                ac_reward += bound_reward
+                ac_done = True
                 # print("out bound")
                 # return reward, done, self.opsite_actions[action]
 
             if _y < 0 or _y > self.y_max:
-                bound_reward = -5
-                reward += bound_reward
-                done = True
+                bound_reward = -100
+                ac_reward += bound_reward
+                ac_done = True
                 # print("out bound")
                 # return reward, done, self.opsite_actions[action]
 
@@ -399,7 +401,7 @@ class ACMultiWrapper(gym.Wrapper):
             if snir_value < self.snir_min:
                 self.uncertainty_matrix[y_scale, x_scale] += 1
                 repeat_num = self.uncertainty_matrix[y_scale, x_scale] - 1 # 因为要回退，所以先给重复区域的惩罚
-                reward += -penalty_param * repeat_num
+                ac_reward += -penalty_param * repeat_num
                 # return reward, dones, self.opsite_actions[action]
 
             # 重复飞行有惩罚，探索新区域有奖励
@@ -412,7 +414,7 @@ class ACMultiWrapper(gym.Wrapper):
                 repeat_num = self.uncertainty_matrix[y_scale, x_scale] - 1
                 new_area_reward =  - penalty_param * repeat_num # -math.exp(repeat_num / 20) + 1
 
-            reward += new_area_reward
+            ac_reward += new_area_reward
 
             # 到达乘客目标点，且完成一次接送 +50
             # 乘客在等车时： on_ac_flag = 0,
@@ -421,14 +423,15 @@ class ACMultiWrapper(gym.Wrapper):
             #               is_served_flag = 0,
             # 乘客到达终点时： on_ac_flag = 0,
             #               is_served_flag = 1,
+            ac_seat_flag = self.ac_seat_flag[aircraft_id] # 该飞机的可用座位数
             for passen_idx, goal_points in enumerate(self.goal_seq[:int(passen_num)]):
                 on_ac_flag = self.padded_passen_attr[passen_idx, -2]
                 is_served_flag = self.padded_passen_attr[passen_idx, -1]
-                ac_seat_flag = self.ac_seat_flag[aircraft_id]
+                
                 # ac到达乘客起点，该乘客没有在飞机上，该乘客没有结束服务, 且ac有空位
                 if self.arrive_goal([_x, _y], goal_points[0], dist=self.speed*3) and not on_ac_flag and not is_served_flag and ac_seat_flag > 0:
                     start_reward = 300
-                    reward += start_reward
+                    ac_reward += start_reward
                     on_ac_flag = int(ac_idx+1)
                     ac_seat_flag -= 1  # ac座位数量-1
                     self.ac_history_pos[aircraft_id].append(goal_points[0])
@@ -436,49 +439,54 @@ class ACMultiWrapper(gym.Wrapper):
                 # ac_idx号飞机到达乘客终点，且该ac正载着该乘客
                 if self.arrive_goal([_x, _y], goal_points[1], dist=self.speed*3) and on_ac_flag == int(ac_idx+1):
                     end_reward = 400
-                    reward += end_reward
-                    is_served_flag = 1
+                    ac_reward += end_reward
                     on_ac_flag = 0
                     ac_seat_flag += 1  # ac释放一个空位
+                    is_served_flag = 1
                     self.ac_history_pos[aircraft_id].append(goal_points[1])
                     self.progress_flag = True
 
                 self.padded_passen_attr[passen_idx, -2] = on_ac_flag
                 self.padded_passen_attr[passen_idx, -1] = is_served_flag
+            
+            self.ac_seat_flag[aircraft_id] = ac_seat_flag # 更新飞机的座位数量
 
-            # 如果所有乘客已服务完成，游戏结束
-            all_passen_serve = self.padded_passen_attr[:, -1]
-            if np.all(all_passen_serve == 1):
-                done = True
-                reward += 700
+            total_reward += ac_reward
+            rewards_dict[aircraft_id] = ac_reward
+            ac_done = ac_done or time_done
+            dones_dict[aircraft_id] = ac_done
+        
+        # 检查是否全部服务完成 / 是否长期无进展
+        # 如果所有乘客已服务完成，游戏结束
+        all_passen_serve = self.padded_passen_attr[:, -1]
 
-            # 设置只要reward为正都算进展
-            if reward >= 0:
-                self.progress_flag = True
+        if np.all(all_passen_serve == 1):
+            for _ac_id in rewards_dict: rewards_dict[_ac_id] += 200
+            for _ac_id in dones_dict: dones_dict[_ac_id] = True   # dones_dict全都置为True   
+            
 
-            # 检查是否有进展
-            if self.progress_flag:
-                self.no_progress_steps = 0
-            else:
-                self.no_progress_steps += 1
-            self.progress_flag = False
+        # 设置只要reward为正都算进展
+        if total_reward >= 0:
+            self.progress_flag = True
 
-            # 惩罚1000以后一直未有进展
-            if self.no_progress_steps >= 100 and _step > 300:
-                done = True
-                reward += -700
-                # print("reward, 未有进展，则停止")
-                # return reward, dones, None
-            rewards_dict[aircraft_id]=reward
-            if time_done: done = True
-            dones_dict[aircraft_id]= done
+        # 检查是否有进展
+        if self.progress_flag:
+            self.no_progress_steps = 0
+        else:
+            self.no_progress_steps += 1
+        self.progress_flag = False
 
+        # 惩罚1000以后一直未有进展
+        if self.no_progress_steps >= 100 and _step > 300:
+            for _ac_id in rewards_dict: rewards_dict[_ac_id] -= 50
+            for _ac_id in dones_dict: dones_dict[_ac_id] = True   # dones_dict全都置为True   
+
+        # print("dones_dict", dones_dict)
         return rewards_dict, dones_dict, None
 
     def reset(self, seed=1) -> Tuple[Any, Dict[str, Any]]:
         """reset 时初始化 (1) 静态信息; (2) 动态信息
         """
-
         state = self.env.reset()
 
         self.side_length = min(state['grid']['100'].x_max - state['grid']['100'].x_min, state['grid']['100'].y_max - state['grid']['100'].y_min)

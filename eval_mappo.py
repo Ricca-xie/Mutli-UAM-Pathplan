@@ -14,7 +14,7 @@ from tshub.utils.get_abs_path import get_abs_path
 from tshub.utils.init_log import set_logger
 
 # env
-from env_utils.make_multi_ac_env import make_multi_envs
+from env_utils.make_multi_ac_env import make_multi_envs, make_parallel_env
 from env_utils.vis_snir import render_map
 from torchrl.envs.utils import ExplorationType, set_exploration_type
 
@@ -91,7 +91,7 @@ if __name__ == "__main__":
         ac_ids=env_config['ac_ids'],
         sumo_cfg=sumo_cfg,
         net_file=net_file,
-        num_seconds=100,
+        num_seconds=199, # num_seconds < rollouts里的max_steps，就可以得到最后的actru_trajectory
         use_gui=False,
         action_space=action_space,
         passenger_info=passenger_info,
@@ -105,7 +105,7 @@ if __name__ == "__main__":
     # 2. Load Model Dict
     action_spec = env.action_spec
     policy_gen = policy_module(model_name, action_spec, device)
-    policy_gen.load_model(os.path.join(model_path, "70_actor.pkl"))
+    policy_gen.load_model(os.path.join(model_path, "95_actor.pkl"))
     policy = policy_gen.make_policy_module()
 
     # 3. Simulation with environment using the policy, ExplorationType.MODE, ExplorationType.RANDOM
@@ -115,9 +115,18 @@ if __name__ == "__main__":
             auto_reset=True,
             auto_cast_to_device=True,
             break_when_any_done=False,
-            max_steps=500
+            max_steps=200
         )
+    
+    # Eval reward summary
+    reward_key = env.reward_key
+    reward_path = ("next",) + reward_key if isinstance(reward_key, tuple) else ("next", reward_key)
+    rewards = rollouts.get(reward_path)
+    print(f"total reward: {rewards.sum().item():.4f}")
+    print(f"mean reward per step: {rewards.mean().item():.4f}")
 
+    print(f'actru_trajectory: {len(env.actru_trajectory["drone_1"])}')
+    
     # 进行可视化
     render_map(
         x_min=env.x_min,

@@ -7,7 +7,7 @@
       "speed": 160,
       "heading": [1, 1, 0],
       "communication_range": 60,
-      "if_sumo_visualization": true,
+      "if_sumo_visualization": false,
       "img_file": "./asset/drone.png"
     },
     "drone_2": {
@@ -17,7 +17,7 @@
       "speed": 160,
       "heading": [1, 1, 0],
       "communication_range": 60,
-      "if_sumo_visualization": true,
+      "if_sumo_visualization": false,
       "img_file": "./asset/drone.png"
     }
   },
@@ -59,7 +59,7 @@
   "snir_min": -20,
   "features_dim": 2048,
   "num_seconds": 500,
-  "n_steps": 500,
+  "n_steps": 800,
   "lr": 5e-5,
   "batch_size": 16,
   "cuda_id": 0

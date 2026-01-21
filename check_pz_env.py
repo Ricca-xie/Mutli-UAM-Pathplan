@@ -5,7 +5,9 @@
 import numpy as np
 from typing import List
 
-from prompt_toolkit.shortcuts import radiolist_dialog
+from torchrl.data.llm import reward
+
+# from prompt_toolkit.shortcuts import radiolist_dialog
 
 # from pettingzoo.test import parallel_api_test
 
@@ -72,6 +74,7 @@ if __name__ == '__main__':
         'num_seconds': 500,
         "passenger_seq": {  # 5 users
             # "step_0": [[(2220, 1400), (2000, 1100)], [(1400, 1680), (1270, 450)], [(650, 1000), (1700, 620)]], # models_4
+            # "step_0": [[(8960, 9650), (10320, 9650)], [(9560, 9650), (11320, 9650)], [(10000, 9650), (10160, 9650)]], # test reward setting
             "step_0": [[(8894, 7055), (13500, 8563)], [(3400, 5720), (5500, 9600)]],
             # "step_5": [[(4951, 6238), (934, 4850)]],  # (4951, 6238), (934, 4850)
             # "step_8": [[(2175, 6506), (5100, 2500)]],  # (2175, 6906), (5100, 2500)
@@ -93,9 +96,10 @@ if __name__ == '__main__':
     )
 
     # parallel_api_test(env, num_cycles=1_000_000) # 这种 agent 变化会导致无法通过 test, 但是可以在 torchrl 里面使用
-    for _ in range(2): # 完整运行2次仿真, 查看是否有出错
+    for _ in range(1): # 完整运行2次仿真, 查看是否有出错
         state, info = env.reset()
         done = False
+        cumulative_reward = {ac_id: 0.0 for ac_id in ['drone_1', 'drone_2']}
         while not done:
             # random_action = {
             #     _ac_ids:np.random.randint(7) for _ac_ids in ['drone_1', 'drone_2']
@@ -104,9 +108,13 @@ if __name__ == '__main__':
                 _ac_ids:0 for _ac_ids in ['drone_1', 'drone_2']
             }
             observations, rewards, terminations, truncations, infos = env.step(random_action)
+            for ac_id in cumulative_reward:
+                cumulative_reward[ac_id] += rewards.get(ac_id, 0.0)
             done = all(terminations.values())
+        print("Cumulative Reward:", cumulative_reward)
 
     print(env.actru_trajectory)
+
     # 进行可视化
     render_map(
         x_min=env.x_min,

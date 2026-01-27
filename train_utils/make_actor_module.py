@@ -28,6 +28,13 @@ class policy_module():
         ActorNetwork = load_actor_model(model_name)
         self.action_spec = action_spec
         action_size = action_spec['agents']['action'].shape[-1]
+        
+        # 特征维度是固定的：
+        # agent_id: 1 -> embedding 后是 agent_embedding_dim (默认16)
+        # local_ac_attr: 9
+        # local_snir_attr: 25 (5x5) -> CNN 后是 128
+        # local_uncertainty_attr: 25 (5x5) -> CNN 后是 128
+        # global_passen_attr: 20
         self.actor_net = ActorNetwork(action_size=action_size).to(device)
         self.device = device
         logger.info(f'RL: Actor Model:\n {self.actor_net}')

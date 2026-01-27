@@ -47,7 +47,8 @@ class ACMultiWrapper(gym.Wrapper):
         self.ac_history_pos = None  # 记录 aircraft 的历史轨迹, 用于绘图, 需要在 reset 的时候初始化
         self.actru_trajectory = None  # 记录ac的最后一个点，防止reset后，记录被清除，用于绘图
         self.ac_sit_flag = None  # 飞机是否有剩余座位
-        self.uncertainty_matrix = None  # 未来预测的不确定性矩阵
+        self.uncertainty_matrix = None  # 记录整体的飞机飞过的次数的不确定性矩阵
+        self.uncertainty_agent = None # 记录每个飞机的飞行的记录
         self.side_length = None  # 地图边长
         self.uncertainty_x_max, self.uncertainty_y_max = None, None  # 不确定性矩阵的大小
         self.no_progress_steps = None # 无进展步数
@@ -186,14 +187,14 @@ class ACMultiWrapper(gym.Wrapper):
                     around_snir_matrix.append(snir_now)
         return np.array(around_snir_matrix).reshape(dim, dim)
 
-    def get_around_uncertainty(self, x, y, dim=3): # 提取3*3的uncertainty矩阵
+    def get_around_uncertainty(self,agent_id, x, y, dim=3): # 提取3*3的uncertainty矩阵 ,agent_id : ["drone_1"]
         _x_max, _y_max = self.uncertainty_matrix.shape
-        uncertainty_now = self.uncertainty_matrix[x, y]
+        uncertainty_now = self.uncertainty_agent[agent_id][x, y]
         around_uncertainty_matrix = []
         for i in range(x - dim//2, x + dim//2+1):
             for j in range(y - dim//2, y + dim//2+1):
                 if 0 <= i < _x_max and 0 <= j < _y_max:
-                    around_uncertainty_matrix.append(self.uncertainty_matrix[i, j])
+                    around_uncertainty_matrix.append(self.uncertainty_agent[agent_id][i, j])
                 else:
                     around_uncertainty_matrix.append(uncertainty_now)
         return np.array(around_uncertainty_matrix).reshape(dim, dim)
@@ -278,12 +279,12 @@ class ACMultiWrapper(gym.Wrapper):
             position_set = np.array(self._pos_set[aircraft_id]).reshape(1, -1)
 
             # Uncertainty matrix
-            around_uncertainty_matrix = self.get_around_uncertainty(int(y_scale), int(x_scale),dim=5)
+            around_uncertainty_matrix = self.get_around_uncertainty(aircraft_id, int(y_scale), int(x_scale),dim=5)
 
             processed_local_attr[aircraft_id] = {
                     "ac_attr": position_set.copy()/70,
                     "snir_attr": around_snir_matrix.copy() / 28,
-                    "uncertainty_attr": around_uncertainty_matrix.copy() / 2000,
+                    "uncertainty_attr": around_uncertainty_matrix.copy() / 500,
             }
             # Passenger attributes
             passen_mask = self.passen_mask[_step].copy()
@@ -327,14 +328,13 @@ class ACMultiWrapper(gym.Wrapper):
         # complte uncertainty
         complete_uncertainty = self.uncertainty_matrix.copy()
 
-
-        # around_target_matrix = self.get_around_target(ac_pos=(y_scale, x_scale) , target_pos=passen_target_list, dim=5)
-
         processed_global_attr ={
             "passen_attr": passen_attr/11000,
             "passen_mask": passen_mask.reshape(-1),
             "complete_snir": complete_snir / 28,  # complete sinr with low resolution
+            "complete_uncertainty": complete_uncertainty/500
         }
+
         return processed_local_attr, processed_global_attr
 
     def reward_wrapper(self, states, infos, done, actions) -> Tuple[float, bool, dict or None]:
@@ -398,20 +398,21 @@ class ACMultiWrapper(gym.Wrapper):
             random_idx_1 = random.choice(range(self.noi_sinr_num)) # 从3个随机地图中选择一个
             snir_value = self.noise_scaled_grid[random_idx_1][y_scale, x_scale]# 地理坐标系 (m, n) -> 矩阵坐标 (n, m)
 
-            if snir_value < self.snir_min:
-                self.uncertainty_matrix[y_scale, x_scale] += 1
-                repeat_num = self.uncertainty_matrix[y_scale, x_scale] - 1 # 因为要回退，所以先给重复区域的惩罚
-                ac_reward += -penalty_param * repeat_num
+            # if snir_value < self.snir_min:
+            #     self.uncertainty_matrix[y_scale, x_scale] += 1
+            #     repeat_num = self.uncertainty_matrix[y_scale, x_scale] - 1 # 因为要回退，所以先给重复区域的惩罚
+            #     ac_reward += -penalty_param * repeat_num
                 # return reward, dones, self.opsite_actions[action]
 
             # 重复飞行有惩罚，探索新区域有奖励
             # uncertainty matrix 地理坐标系 (m, n) -> 矩阵坐标 (n, m)
             self.uncertainty_matrix[y_scale, x_scale] += 1
+            self.uncertainty_agent[aircraft_id][y_scale, x_scale] += 1
 
-            if self.uncertainty_matrix[y_scale, x_scale] - 1 == 0:
-                new_area_reward = 1
+            if self.uncertainty_agent[aircraft_id][y_scale, x_scale] - 1 == 0:
+                new_area_reward = 1.2
             else: # 重复区域的惩罚
-                repeat_num = self.uncertainty_matrix[y_scale, x_scale] - 1
+                repeat_num = self.uncertainty_agent[aircraft_id][y_scale, x_scale] - 1
                 new_area_reward =  - penalty_param * repeat_num # -math.exp(repeat_num / 20) + 1
 
             ac_reward += new_area_reward
@@ -542,6 +543,11 @@ class ACMultiWrapper(gym.Wrapper):
         self.uncertainty_x_max = math.ceil(_x_length / grid_length)  # 计算x方向大格子数
         self.uncertainty_y_max = math.ceil(_y_length / grid_length)  # 计算y方向大格子数
         self.uncertainty_matrix = np.zeros((self.uncertainty_x_max, self.uncertainty_y_max))
+
+        self.uncertainty_agent = {
+            _ac_id:np.zeros((self.uncertainty_x_max, self.uncertainty_y_max))
+            for _ac_id in self.agent_id
+        }
 
         self.no_progress_steps = 0
         self.progress_flag = False # 任意的aircraft是否有进展

@@ -3,7 +3,7 @@
     "drone_1": {
       "aircraft_type": "drone",
       "action_type": "horizontal_multi_movement",
-      "position": [8260, 9650, 100],
+      "position": [11200, 11563, 100],
       "speed": 160,
       "heading": [1, 1, 0],
       "communication_range": 60,
@@ -26,26 +26,8 @@
     "num_seconds": 500,
     "passenger_seq": {
       "step_0": [
-        [[8894, 7055], [13500, 8563]],
+        [[13500, 8563], [8894, 7055]],
         [[3400, 5720], [5500, 9600]]
-      ]
-    }
-  },
-  "passenger_info_bak": {
-    "num_seconds": 500,
-    "passenger_seq": {
-      "step_0": [
-        [[9710, 8100], [6594, 7563]],
-        [[8894, 7055], [3400, 5720]]
-      ],
-      "step_5": [
-        [[4951, 6238], [934, 4850]]
-      ],
-      "step_8": [
-        [[2175, 6506], [5100, 2500]]
-      ],
-      "step_15": [
-        [[2234, 3850], [7900, 2430]]
       ]
     }
   },

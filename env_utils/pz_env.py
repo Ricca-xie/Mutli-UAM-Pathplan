@@ -32,6 +32,7 @@ class ACEnvironmentPZ(ParallelEnv):
                 "global_passen_attr":gym.spaces.Box(low=np.zeros((len(self.agents),len(self.agents)+8)), high=np.ones((len(self.agents),len(self.agents)+8)), shape=(len(self.agents),len(self.agents)+8)),
                 "global_passen_mask":gym.spaces.Box(low=0, high=1, shape=(len(self.agents),), dtype=np.int32),
                 "global_complete_snir":gym.spaces.Box(low=np.zeros((67,67)), high=np.ones((67,67)), shape=(67,67)), # beijing:67, berlin:47
+                "global_complete_uncertainty":gym.spaces.Box(low=np.zeros((100,100)), high=np.ones((100,100)), shape=(100,100)),
             })
             for _ac_id in self.env.agent_id
         }
@@ -88,6 +89,7 @@ class ACEnvironmentPZ(ParallelEnv):
                 'global_passen_attr': processed_global_obs["passen_attr"],
                 'global_passen_mask': processed_global_obs["passen_mask"],
                 'global_complete_snir': processed_global_obs["complete_snir"],
+                "global_complete_uncertainty": processed_global_obs["complete_uncertainty"],
             }
             for _ac_index, _ac_id in enumerate(self.agents)
         }
@@ -113,6 +115,7 @@ class ACEnvironmentPZ(ParallelEnv):
                 'global_passen_attr': processed_global_obs["passen_attr"],
                 'global_passen_mask': processed_global_obs["passen_mask"],
                 'global_complete_snir': processed_global_obs["complete_snir"],
+                "global_complete_uncertainty": processed_global_obs["complete_uncertainty"],
             }
             pz_rewards[_ac_id] = rewards[_ac_id]
         return pz_observations, pz_rewards, terminations,truncations, infos

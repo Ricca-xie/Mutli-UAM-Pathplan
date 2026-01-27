@@ -58,7 +58,7 @@ if __name__ == '__main__':
         'drone_1': {
             "aircraft_type": "drone",
             "action_type": "horizontal_multi_movement",
-            "position":(8260, 9650, 100), "speed":speed, "heading":(1,1,0), "communication_range":60,
+            "position":(11200, 11563, 100), "speed":speed, "heading":(1,1,0), "communication_range":60,
             "if_sumo_visualization": True, "img_file": path_convert('./asset/drone.png'),
             # "custom_update_cover_radius":custom_update_cover_radius # 使用自定义覆盖范围的计算
         },
@@ -75,7 +75,7 @@ if __name__ == '__main__':
         "passenger_seq": {  # 5 users
             # "step_0": [[(2220, 1400), (2000, 1100)], [(1400, 1680), (1270, 450)], [(650, 1000), (1700, 620)]], # models_4
             # "step_0": [[(8960, 9650), (10320, 9650)], [(9560, 9650), (11320, 9650)], [(10000, 9650), (10160, 9650)]], # test reward setting
-            "step_0": [[(8894, 7055), (13500, 8563)], [(3400, 5720), (5500, 9600)]],
+            "step_0": [[(13500, 8563), (8894, 7055)], [(3400, 5720), (5500, 9600)]],
             # "step_5": [[(4951, 6238), (934, 4850)]],  # (4951, 6238), (934, 4850)
             # "step_8": [[(2175, 6506), (5100, 2500)]],  # (2175, 6906), (5100, 2500)
             # "step_15": [[(2234, 3850), (7900, 2430)]],  # (2234, 3850), (7900, 2430)
@@ -113,7 +113,7 @@ if __name__ == '__main__':
             done = all(terminations.values())
         print("Cumulative Reward:", cumulative_reward)
 
-    print(env.actru_trajectory)
+    # print(env.actru_trajectory)
 
     # 进行可视化
     render_map(

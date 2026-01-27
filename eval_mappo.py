@@ -73,7 +73,7 @@ if __name__ == "__main__":
     # create env
     sumo_cfg = path_convert(f"./sumo_envs/{env_name}/{env_name}.sumocfg")
     net_file = path_convert(f"./sumo_envs/{env_name}/{env_name}.net.xml")
-    log_file = path_convert(f"./check_log/{env_name}")
+    log_file = path_convert(f"./eval_log/log/{env_name}")
     #
     param_name = f'explore_{num_seconds}_n_steps_{env_config["n_steps"]}_lr_{str(env_config["lr"])}_batch_size_{env_config["batch_size"]}'
     log_path = path_convert(
@@ -91,7 +91,7 @@ if __name__ == "__main__":
         ac_ids=env_config['ac_ids'],
         sumo_cfg=sumo_cfg,
         net_file=net_file,
-        num_seconds=199, # num_seconds < rollouts里的max_steps，就可以得到最后的actru_trajectory
+        num_seconds=499, # num_seconds < rollouts里的max_steps，就可以得到最后的actru_trajectory
         use_gui=False,
         action_space=action_space,
         passenger_info=passenger_info,
@@ -109,21 +109,14 @@ if __name__ == "__main__":
     policy = policy_gen.make_policy_module()
 
     # 3. Simulation with environment using the policy, ExplorationType.MODE, ExplorationType.RANDOM
-    with torch.no_grad(), set_exploration_type(ExplorationType.MODE):
+    with torch.no_grad(), set_exploration_type(ExplorationType.RANDOM):
         rollouts = env.rollout(
             policy=policy,
             auto_reset=True,
             auto_cast_to_device=True,
             break_when_any_done=False,
-            max_steps=200
+            max_steps=500
         )
-    
-    # Eval reward summary
-    reward_key = env.reward_key
-    reward_path = ("next",) + reward_key if isinstance(reward_key, tuple) else ("next", reward_key)
-    rewards = rollouts.get(reward_path)
-    print(f"total reward: {rewards.sum().item():.4f}")
-    print(f"mean reward per step: {rewards.mean().item():.4f}")
 
     print(f'actru_trajectory: {len(env.actru_trajectory["drone_1"])}')
     
@@ -139,5 +132,5 @@ if __name__ == "__main__":
         goal_points=env.goal_seq,
         speed=env_config['speed'],  # 60: 50*50, 100: 30*30 aircraft_inits["drone_1"]["speed"]
         snir_threshold=env_config['snir_min'],
-        img_path=path_convert(f'./eval_image/{env_name}_P{env_config["passenger_len"]}_speed_{env_config["speed"]}_snir_{env_config["snir_min"]}_{model_name}_{param_name}.jpg')
+        img_path=path_convert(f'./eval_log/image/path_image/{env_name}/P{env_config["passenger_len"]}_speed_{env_config["speed"]}_snir_{env_config["snir_min"]}_{model_name}_{param_name}.jpg')
     )

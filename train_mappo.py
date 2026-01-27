@@ -148,7 +148,7 @@ def train(exp_config_path:str, num_envs:int=1):
         actor=policy,
         critic=value_module,
         clip_epsilon=0.2,
-        entropy_coef=0.01,
+        entropy_coef=0.03, # 0.01已试过
         normalize_advantage=False,
     )
     loss_module.set_keys(
@@ -252,6 +252,6 @@ if __name__ == "__main__":
     scenario_name = "beijing"
     model_name = "local_all_mlp" # local_all_mlp
     train(
-        num_envs=10, # 同时开启的环境数
+        num_envs=5, # 同时开启的环境数
         exp_config_path=path_convert(f'./configs/exp_configs/{model_name}.json')
     )

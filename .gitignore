@@ -48,7 +48,7 @@ dist/
 # =========================
 real_time/
 sumo_envs/
-eval_image/
+eval_log/
 check_log/
 tensorboard_mappo/
 *.pdf

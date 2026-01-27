@@ -31,8 +31,8 @@ class ACEnvironmentPZ(ParallelEnv):
                 "local_uncertainty_attr":gym.spaces.Box(low=np.zeros((5,5)), high=np.ones((5,5)), shape=(5,5)),
                 "global_passen_attr":gym.spaces.Box(low=np.zeros((len(self.agents),len(self.agents)+8)), high=np.ones((len(self.agents),len(self.agents)+8)), shape=(len(self.agents),len(self.agents)+8)),
                 "global_passen_mask":gym.spaces.Box(low=0, high=1, shape=(len(self.agents),), dtype=np.int32),
-                "global_complete_snir":gym.spaces.Box(low=np.zeros((67,67)), high=np.ones((67,67)), shape=(67,67)), # beijing:67, berlin:47
-                "global_complete_uncertainty":gym.spaces.Box(low=np.zeros((100,100)), high=np.ones((100,100)), shape=(100,100)),
+                "global_complete_snir":gym.spaces.Box(low=np.zeros((36,36)), high=np.ones((36,36)), shape=(36,36)), # beijing:67(speed=160), 36(speed=300)
+                "global_complete_uncertainty":gym.spaces.Box(low=np.zeros((54,54)), high=np.ones((54,54)), shape=(54,54)), # beijing:100(speed=160), 54(speed=300)
             })
             for _ac_id in self.env.agent_id
         }

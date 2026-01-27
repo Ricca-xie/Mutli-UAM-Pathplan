@@ -36,6 +36,20 @@ class ActorNetwork(nn.Module):
         )
         self.uncertainty_cnn_output_dim = 32 * 2 * 2  # 128
         
+        # CNN for global_complete_uncertainty (54x54 -> feature vector)
+        # 输入: (..., 54, 54)
+        self.global_uncertainty_cnn = nn.Sequential(
+            nn.Conv2d(1, 16, kernel_size=3, padding=1),  # (54,54) -> (54,54)
+            nn.ReLU(),
+            nn.Conv2d(16, 32, kernel_size=3, padding=1),  # (54,54) -> (54,54)
+            nn.ReLU(),
+            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),  # (54,54) -> (27,27)
+            nn.ReLU(),
+            nn.AdaptiveAvgPool2d((4, 4)),  # (27,27) -> (4,4)
+            nn.Flatten(),  # -> 1024
+        )
+        self.global_uncertainty_cnn_output_dim = 64 * 4 * 4  # 1024
+        
         # Calculate input dimension for MLP
         # 固定维度：
         # - agent_id: 1 -> embedding 后是 agent_embedding_dim (16)
@@ -43,7 +57,8 @@ class ActorNetwork(nn.Module):
         # - local_snir_attr: 25 (5x5) -> CNN 后是 128
         # - local_uncertainty_attr: 25 (5x5) -> CNN 后是 128
         # - global_passen_attr: 20
-        self.input_dim = agent_embedding_dim + 9 + self.snir_cnn_output_dim + self.uncertainty_cnn_output_dim + 20
+        # - global_complete_uncertainty: 2916 (54x54) -> CNN 后是 1024
+        self.input_dim = agent_embedding_dim + 9 + self.snir_cnn_output_dim + self.uncertainty_cnn_output_dim + 20 + self.global_uncertainty_cnn_output_dim
         self.mlp = nn.Sequential(
             nn.Linear(self.input_dim, 256),
             nn.LayerNorm(256),
@@ -93,6 +108,14 @@ class ActorNetwork(nn.Module):
         # global_passen_attr 展平后固定是 20 维
         global_passen_attr = global_passen_attr.view(*env_batch_nagents, 20)
 
+        # -------- CNN for global_complete_uncertainty (54x54) --------
+        # global_complete_uncertainty shape: (..., 54, 54)
+        # Reshape for CNN: (N, 1, 54, 54)
+        global_uncertainty_reshaped = global_complete_uncertainty.view(-1, 1, 54, 54)
+        global_uncertainty_features = self.global_uncertainty_cnn(global_uncertainty_reshaped)  # (N, 1024)
+        # Reshape back: (..., 1024)
+        global_uncertainty_features = global_uncertainty_features.view(*env_batch_nagents, -1)
+
         # -------- Concat features --------
         features = torch.cat(
             [
@@ -101,6 +124,7 @@ class ActorNetwork(nn.Module):
                 snir_features,      # (..., 128)
                 uncertainty_features, # (..., 128)
                 global_passen_attr,  # (..., 20)
+                global_uncertainty_features, # (..., 1024)
             ],
             dim=-1
         )

@@ -46,7 +46,7 @@ def make_pz_envs(
 if __name__ == '__main__':
     # env_name = "berlin_UAM"
     env_name = "beijing_UAM"
-    speed = 160 # 60: 50*50, 100: 30*30 # 160:70*70 # 220：50*50
+    speed = 300 # 60: 50*50, 100: 30*30 # 160:70*70 # 220：50*50
     sumo_cfg = path_convert(f"./sumo_envs/{env_name}/{env_name}.sumocfg")
     net_file = path_convert(f"./sumo_envs/{env_name}/{env_name}.net.xml")
     log_file = path_convert(f'./check_log/{env_name}')

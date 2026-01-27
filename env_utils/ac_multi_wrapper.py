@@ -325,6 +325,7 @@ class ACMultiWrapper(gym.Wrapper):
         random_idx_0 = random.choice(range(self.noi_sinr_num))  # 从3个随机地图中选择一个
         complete_snir = self.noise_coarse_grid[random_idx_0]  # sample一个地图，即historical数据  # complete sinr with low resolution
 
+
         # complte uncertainty
         complete_uncertainty = self.uncertainty_matrix.copy()
 

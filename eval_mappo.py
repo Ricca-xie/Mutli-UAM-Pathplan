@@ -109,7 +109,7 @@ if __name__ == "__main__":
     policy = policy_gen.make_policy_module()
 
     # 3. Simulation with environment using the policy, ExplorationType.MODE, ExplorationType.RANDOM
-    with torch.no_grad(), set_exploration_type(ExplorationType.RANDOM):
+    with torch.no_grad(), set_exploration_type(ExplorationType.MODE):
         rollouts = env.rollout(
             policy=policy,
             auto_reset=True,

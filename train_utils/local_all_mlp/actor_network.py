@@ -39,16 +39,16 @@ class ActorNetwork(nn.Module):
         # CNN for global_complete_uncertainty (54x54 -> feature vector)
         # 输入: (..., 54, 54)
         self.global_uncertainty_cnn = nn.Sequential(
-            nn.Conv2d(1, 16, kernel_size=3, padding=1),  # (54,54) -> (54,54)
+            nn.Conv2d(1, 8, kernel_size=3, stride=2, padding=1),  # (54,54) -> (27,27)
             nn.ReLU(),
-            nn.Conv2d(16, 32, kernel_size=3, padding=1),  # (54,54) -> (54,54)
+            nn.Conv2d(8, 16, kernel_size=3, stride=2, padding=1),  # (27,27) -> (14,14)
             nn.ReLU(),
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),  # (54,54) -> (27,27)
+            nn.Conv2d(16, 32, kernel_size=3, stride=2, padding=1),  # (14,14) -> (7,7)
             nn.ReLU(),
-            nn.AdaptiveAvgPool2d((4, 4)),  # (27,27) -> (4,4)
-            nn.Flatten(),  # -> 1024
+            nn.AdaptiveAvgPool2d((2, 2)),  # (7,7) -> (2,2)
+            nn.Flatten(),  # -> 128
         )
-        self.global_uncertainty_cnn_output_dim = 64 * 4 * 4  # 1024
+        self.global_uncertainty_cnn_output_dim = 32 * 2 * 2  # 128
         
         # Calculate input dimension for MLP
         # 固定维度：
@@ -57,7 +57,7 @@ class ActorNetwork(nn.Module):
         # - local_snir_attr: 25 (5x5) -> CNN 后是 128
         # - local_uncertainty_attr: 25 (5x5) -> CNN 后是 128
         # - global_passen_attr: 20
-        # - global_complete_uncertainty: 2916 (54x54) -> CNN 后是 1024
+        # - global_complete_uncertainty: 2916 (54x54) -> CNN 后是 128
         self.input_dim = agent_embedding_dim + 9 + self.snir_cnn_output_dim + self.uncertainty_cnn_output_dim + 20 + self.global_uncertainty_cnn_output_dim
         self.mlp = nn.Sequential(
             nn.Linear(self.input_dim, 256),

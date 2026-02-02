@@ -98,17 +98,20 @@ class ACMultiWrapper(gym.Wrapper):
             7: (speed, 14), # ↘ 右下
         }
         self.opsite_actions = {
-            0:(speed, 8),
-            2:(speed, 10),
-            4:(speed, 12),
-            6:(speed, 14),
-            8:(speed, 0),
-            10:(speed, 2),
-            12:(speed, 4),
-            14:(speed, 6),
+            0: self.air_actions[4],  # → 右  -> ← 左
+            1: self.air_actions[5],  # ↗ 右上 -> ↙ 左下
+            2: self.air_actions[6],  # ↑ 正上 -> ↓ 正下
+            3: self.air_actions[7],  # ↖ 左上 -> ↘ 右下
+            4: self.air_actions[0],  # ← 左  -> → 右
+            5: self.air_actions[1],  # ↙ 左下 -> ↗ 右上
+            6: self.air_actions[2],  # ↓ 正下 -> ↑ 正上
+            7: self.air_actions[3],  # ↘ 右下 -> ↖ 左上
         }
         self.re_step_count = 0 # 记录回退次数
         self.last_feature_set = None # 记录上一次的feature set
+        self.consecutive_reverse_count = None  # 记录每个飞机的连续回退次数，防止无限循环
+        self.max_consecutive_reverse = 0  # 最大连续回退次数
+        self.last_legal_pos = None  # 记录每个飞机最后一次合法状态时的坐标
 
         # #######
         # Writer
@@ -249,30 +252,24 @@ class ACMultiWrapper(gym.Wrapper):
         for ac_idx, (aircraft_id, aircraft_info) in enumerate(aircraft.items()):
             aircraft_pos = aircraft_info["position"]
             # action = actions[aircraft_id][-1]
-            aircraft_x, aircraft_y, aircraft_h = round(aircraft_pos[0]), round(aircraft_pos[1]), round(aircraft_pos[2]) # 四舍五入取整
-            scaled_grid_len = aircraft_info["speed"]
+            aircraft_x, aircraft_y, aircraft_h = aircraft_pos[0], aircraft_pos[1], aircraft_pos[2]
+            scaled_grid_len = self.speed
             x_scale, y_scale = aircraft_x // scaled_grid_len, aircraft_y // scaled_grid_len
             # aircraft_pos_new = self.get_relative_pos(aircraft_id, aircraft_pos)
             aircraft_posidx_new = self.get_relative_gridpos(aircraft_id, (x_scale, y_scale))
 
             # Map attributes: snir
             scaled_x_max, scaled_y_max = self.scaled_snir_grid.shape
-            if x_scale >= scaled_x_max:
-                x_scale = scaled_x_max - 1
-            if x_scale < 0:
-                x_scale = 0
-            if y_scale >= scaled_y_max:
-                y_scale = scaled_y_max - 1
-            if y_scale < 0:
-                y_scale = 0
+            x_scale = np.clip(x_scale, 0, scaled_x_max - 1)
+            y_scale = np.clip(y_scale, 0, scaled_y_max - 1)
 
             # SINR attributes: around static sinr + historical complete sinr
             snir_value = self.scaled_snir_grid[int(y_scale), int(x_scale)]# 地理坐标系 (m, n) -> 矩阵坐标 (n, m)
             around_snir_matrix = self.get_around_snir(int(y_scale), int(x_scale), dim=5)  # local sinr with high resolution
 
             # AC attributes:
-            # if dones[aircraft_id]:
-            self.ac_history_pos[aircraft_id].append(aircraft_pos[:2])  # 维护ac的轨迹
+            if not dones.get(aircraft_id, False):
+                self.ac_history_pos[aircraft_id].append(aircraft_pos[:2])  # 维护ac的轨迹
 
             ac_state = aircraft_posidx_new + [self.ac_seat_flag[aircraft_id]]
             self._pos_set[aircraft_id].append(ac_state)  # ac时序
@@ -338,16 +335,18 @@ class ACMultiWrapper(gym.Wrapper):
 
         return processed_local_attr, processed_global_attr
 
-    def reward_wrapper(self, states, infos, done, actions) -> Tuple[float, bool, dict or None]:
-        """自定义 reward 的计算
+    def reward_wrapper(self, states, infos, done, actions) -> Tuple[dict, dict, dict, dict]:
+        """自定义 reward 的计算，返回 (rewards_dict, dones_dict, opsite_actions_dict, illegal_states_dict)
+        illegal_states_dict: 记录每个飞机在本步是否仍然处于不合法状态（越界或SNIR过低）
         """
         total_reward = 0  # 汇总所有飞机的本步奖励
         time_done = done
-        rewards_dict, dones_dict = {},{}
+        rewards_dict, dones_dict, opsite_actions_dict, illegal_states_dict = {}, {}, {}, {}
+        # 构建action到key的映射
+        action_to_key = {v: k for k, v in self.air_actions.items()}
         aircraft = states['aircraft']
         grid = states['grid']["100"]
         _step = int(infos[list(infos.keys())[0]]['step_time'])
-        # print(_step)
         passen_mask = self.passen_mask[_step]
         passen_num = np.sum(passen_mask == 0)
 
@@ -355,76 +354,75 @@ class ACMultiWrapper(gym.Wrapper):
             ac_reward = 0  # 仅记录该飞机的增量奖励
             ac_done=False
             aircraft_pos = aircraft_info["position"]
-            action = actions[aircraft_id][-1] # (speed, heading)
-            _x, _y, _h = round(aircraft_pos[0]), round(aircraft_pos[1]), round(aircraft_pos[2])
-            scaled_grid_len = aircraft_info["speed"]
-            grid_x_max, grid_y_max = self.scaled_snir_grid.shape
+            action = actions[aircraft_id]  # (speed, heading)
+            _x, _y, _h = aircraft_pos[0], aircraft_pos[1], aircraft_pos[2]
+            scaled_grid_len = self.speed  # 使用固定的速度值作为scaled的边长
+            scaled_x_max, scaled_y_max = self.scaled_snir_grid.shape
             x_scale, y_scale = int(_x // scaled_grid_len), int(_y // scaled_grid_len)
-            if x_scale >= grid_x_max:
-                x_scale = grid_x_max - 1
-            if x_scale < 0:
-                x_scale = 0
-            if y_scale >= grid_y_max:
-                y_scale = grid_y_max - 1
-            if y_scale < 0:
-                y_scale = 0
+            x_scale = np.clip(x_scale, 0, scaled_x_max - 1)
+            y_scale = np.clip(y_scale, 0, scaled_y_max - 1)
 
             step_reward = -1  # 每步惩罚
             ac_reward += step_reward
 
-            # 惩罚ac飞出边界
+            # 惩罚ac飞出边界，执行相反方向的动作而不是停止
+            out_of_bound = False
             if _x < 0 or _x > self.x_max:
-                bound_reward = -100
+                bound_reward = -10
                 ac_reward += bound_reward
-                ac_done = True
-                # print("out bound")
-                # return reward, done, self.opsite_actions[action]
-
+                out_of_bound = True
+            
             if _y < 0 or _y > self.y_max:
-                bound_reward = -100
+                bound_reward = -10
                 ac_reward += bound_reward
-                ac_done = True
-                # print("out bound")
-                # return reward, done, self.opsite_actions[action]
-
-            # 惩罚ac飞到snir较低的区域, 所有的奖励都在回退后才给
+                out_of_bound = True
+            
+            # 惩罚ac飞到snir较低的区域
             penalty_param = 0.1
-            # snir_value = self.scaled_snir_grid[y_scale, x_scale]
-
-            # fined_grid_len = 100
-            # x_scale_fined, y_scale_fined = int(_x // fined_grid_len), int(_y // fined_grid_len)
-            # fined_snir_value = self.fined_snir_grid[y_scale_fined, x_scale_fined]
-
             # 选择随机的noise_scaled_grid
             random_idx_1 = random.choice(range(self.noi_sinr_num)) # 从3个随机地图中选择一个
             snir_value = self.noise_scaled_grid[random_idx_1][y_scale, x_scale]# 地理坐标系 (m, n) -> 矩阵坐标 (n, m)
 
-            # if snir_value < self.snir_min:
-            #     self.uncertainty_matrix[y_scale, x_scale] += 1
-            #     repeat_num = self.uncertainty_matrix[y_scale, x_scale] - 1 # 因为要回退，所以先给重复区域的惩罚
-            #     ac_reward += -penalty_param * repeat_num
-                # return reward, dones, self.opsite_actions[action]
+            # 检查SNIR是否低于阈值
+            low_snir = False
+            if snir_value < self.snir_min:
+                snir_penalty = -10
+                ac_reward += snir_penalty
+                low_snir = True
+            
+            # 如果飞出边界或SNIR过低，记录需要执行的相反方向动作
+            if out_of_bound or low_snir:
+                current_action_key = action_to_key.get(action, 0)  # 获取当前动作对应的key
+                opsite_action_tuple = self.opsite_actions.get(current_action_key, self.air_actions[0])  # 获取相反方向动作
+                opsite_actions_dict[aircraft_id] = opsite_action_tuple
+                illegal_states_dict[aircraft_id] = True  # 标记该飞机处于不合法状态
+            else:
+                opsite_actions_dict[aircraft_id] = None
+                illegal_states_dict[aircraft_id] = False  # 标记该飞机处于合法状态
 
-            # 重复飞行有惩罚，探索新区域有奖励
-            # uncertainty matrix 地理坐标系 (m, n) -> 矩阵坐标 (n, m)
-            self.uncertainty_matrix[y_scale, x_scale] += 1
-            self.uncertainty_agent[aircraft_id][y_scale, x_scale] += 1
+            # 只有飞机没有飞出边界且SNIR合格时才更新uncertainty和计算探索奖励
+            # 如果飞出边界或SNIR过低，会执行反向动作，在反向动作后再更新uncertainty
+            if not out_of_bound and not low_snir:
+                # 重复飞行有惩罚，探索新区域有奖励
+                # uncertainty matrix 地理坐标系 (m, n) -> 矩阵坐标 (n, m)
+                self.uncertainty_matrix[y_scale, x_scale] += 1
+                self.uncertainty_agent[aircraft_id][y_scale, x_scale] += 1
 
-            if self.uncertainty_agent[aircraft_id][y_scale, x_scale] - 1 == 0:
-                new_area_reward = 1.2
-            else: # 重复区域的惩罚
-                repeat_num = self.uncertainty_agent[aircraft_id][y_scale, x_scale] - 1
-                new_area_reward =  - penalty_param * repeat_num # -math.exp(repeat_num / 20) + 1
+                if self.uncertainty_agent[aircraft_id][y_scale, x_scale] - 1 == 0:
+                    new_area_reward = 0.5
+                else: # 重复区域的惩罚
+                    repeat_num = self.uncertainty_agent[aircraft_id][y_scale, x_scale] - 1
+                    new_area_reward =  - penalty_param * repeat_num # -math.exp(repeat_num / 20) + 1
 
-            ac_reward += new_area_reward
+                ac_reward += new_area_reward
 
-            # 到达乘客目标点，且完成一次接送 +50
-            # 乘客在等车时： on_ac_flag = 0,
-            #             is_served_flag = 0,
-            # 乘客在飞机上时： on_ac_flag = 1,
-            #               is_served_flag = 0,
-            # 乘客到达终点时： on_ac_flag = 0,
-            #               is_served_flag = 1,
+            # 记录当前位置用于下一步
+            current_pos = [_x, _y]
+            
+            # 到达乘客目标点，且完成一次接送
+            # 乘客在等车时： on_ac_flag = 0, is_served_flag = 0
+            # 乘客在飞机上时： on_ac_flag = 1, is_served_flag = 0
+            # 乘客到达终点时： on_ac_flag = 0, is_served_flag = 1
             ac_seat_flag = self.ac_seat_flag[aircraft_id] # 该飞机的可用座位数
             for passen_idx, goal_points in enumerate(self.goal_seq[:int(passen_num)]):
                 on_ac_flag = self.padded_passen_attr[passen_idx, -2]
@@ -432,15 +430,16 @@ class ACMultiWrapper(gym.Wrapper):
                 
                 # ac到达乘客起点，该乘客没有在飞机上，该乘客没有结束服务, 且ac有空位
                 if self.arrive_goal([_x, _y], goal_points[0], dist=self.speed*3) and not on_ac_flag and not is_served_flag and ac_seat_flag > 0:
-                    start_reward = 300
+                    start_reward = 50
                     ac_reward += start_reward
                     on_ac_flag = int(ac_idx+1)
                     ac_seat_flag -= 1  # ac座位数量-1
                     self.ac_history_pos[aircraft_id].append(goal_points[0])
                     self.progress_flag = True
+                    
                 # ac_idx号飞机到达乘客终点，且该ac正载着该乘客
                 if self.arrive_goal([_x, _y], goal_points[1], dist=self.speed*3) and on_ac_flag == int(ac_idx+1):
-                    end_reward = 400
+                    end_reward = 100
                     ac_reward += end_reward
                     on_ac_flag = 0
                     ac_seat_flag += 1  # ac释放一个空位
@@ -463,12 +462,16 @@ class ACMultiWrapper(gym.Wrapper):
         all_passen_serve = self.padded_passen_attr[:, -1]
 
         if np.all(all_passen_serve == 1):
-            for _ac_id in rewards_dict: rewards_dict[_ac_id] += 200
-            for _ac_id in dones_dict: dones_dict[_ac_id] = True   # dones_dict全都置为True   
-            
+            # 全部完成的时间效率奖励：越早完成，奖励越高
+            print(f'step {_step}: all passengers have been served!')
+            completion_bonus = max(10, 50 * (1 - _step / self.total_step))
+            for _ac_id in rewards_dict: 
+                rewards_dict[_ac_id] += completion_bonus
+            for _ac_id in dones_dict: 
+                dones_dict[_ac_id] = True   # dones_dict全都置为True   
 
         # 设置只要reward为正都算进展
-        if total_reward >= 0:
+        if total_reward >= -0.5:
             self.progress_flag = True
 
         # 检查是否有进展
@@ -479,12 +482,11 @@ class ACMultiWrapper(gym.Wrapper):
         self.progress_flag = False
 
         # 惩罚1000以后一直未有进展
-        if self.no_progress_steps >= 100 and _step > 300:
+        if self.no_progress_steps >= 100 and _step > 500:
             for _ac_id in rewards_dict: rewards_dict[_ac_id] -= 50
             for _ac_id in dones_dict: dones_dict[_ac_id] = True   # dones_dict全都置为True   
 
-        # print("dones_dict", dones_dict)
-        return rewards_dict, dones_dict, None
+        return rewards_dict, dones_dict, opsite_actions_dict, illegal_states_dict
 
     def reset(self, seed=1) -> Tuple[Any, Dict[str, Any]]:
         """reset 时初始化 (1) 静态信息; (2) 动态信息
@@ -553,11 +555,68 @@ class ACMultiWrapper(gym.Wrapper):
         self.no_progress_steps = 0
         self.progress_flag = False # 任意的aircraft是否有进展
 
+        # 初始化连续回退计数器
+        self.consecutive_reverse_count = {_ac_id: 0 for _ac_id in self.agent_id}
+        
+        # 初始化最后合法状态坐标
+        self.last_legal_pos = {_ac_id: None for _ac_id in self.agent_id}
+
         time_info = {_ac_id: {'step_time': 0} for _ac_id in self.agent_id}
 
         processed_local_attr, processed_global_attr = self.state_wrapper(state=state, forbid_pos=None, dones={_ac_id: False for _ac_id in self.agent_id}, infos=time_info)
 
         return processed_local_attr, processed_global_attr, time_info
+
+    def _apply_reverse_actions(self, opsite_actions_dict):
+        # 如果有飞机飞出边界或SNIR不合格，执行相反方向的动作
+        if not any(v is not None for v in opsite_actions_dict.values()):
+            # 没有任何飞机需要回退，重置所有飞机的回退计数器
+            for ac_id in self.agent_id:
+                self.consecutive_reverse_count[ac_id] = 0
+            return None, None, None, None
+
+        reverse_actions = {ac_id: action for ac_id, action in opsite_actions_dict.items() if action is not None}
+        if not reverse_actions:
+            return None, None, None, None
+
+        # 为所有drone提供完整的action：飞出边界的drone执行反向动作，其他drone停在原地
+        full_reverse_actions = {}
+        for ac_id in self.agent_id:
+            if ac_id in reverse_actions:
+                # 无条件执行反向动作，不检查done状态
+                # 因为done状态是在reward_wrapper中因违反约束而设置的，我们需要先尝试回退
+                full_reverse_actions[ac_id] = reverse_actions[ac_id]
+            else:
+                # 未飞出边界的drone：停在原地（speed=0, heading无所谓）
+                full_reverse_actions[ac_id] = (0, 0)
+
+        states, rewards, truncated, done, infos = super().step(full_reverse_actions)  # 执行反向动作
+        print(f"[ROLLBACK] step={int(infos[self.agent_id[0]]['step_time'])} reverse_actions={reverse_actions}")
+        infos = {_ac_id: infos for _ac_id in self.agent_id}
+        # 为reward_wrapper提供完整的action信息
+        # 重新处理reward和state
+        new_rewards, new_dones, _, illegal_states_after = self.reward_wrapper(states=states, infos=infos, done=done, actions=full_reverse_actions)
+        processed_local_attr, processed_global_attr = self.state_wrapper(state=states, forbid_pos=None, infos=infos, dones=new_dones)
+
+        # 根据回退后的状态更新连续回退计数器
+        for ac_id in self.agent_id:
+            if ac_id in reverse_actions:
+                if illegal_states_after[ac_id]:
+                    # 回退后仍然不合法，递增计数器
+                    self.consecutive_reverse_count[ac_id] += 1
+                    # 检查是否超过最大连续回退次数
+                    if self.consecutive_reverse_count[ac_id] > self.max_consecutive_reverse:
+                        # 超过限制，强制结束该飞机的episode并给予严厉惩罚
+                        new_rewards[ac_id] -= 100
+                        new_dones[ac_id] = True
+                else:
+                    # 回退后恢复正常，重置计数器
+                    self.consecutive_reverse_count[ac_id] = 0
+            else:
+                # 正常飞行的飞机，重置其回退计数器
+                self.consecutive_reverse_count[ac_id] = 0
+
+        return new_rewards, new_dones, processed_local_attr, processed_global_attr
 
     def step(self, actions: Dict[str, int]) -> Tuple[Any, SupportsFloat, bool, bool, Dict[str, Any]]:
         # {"d1":1, "d2": 2} --> {"d1":(5,1), "d2":(5,2)}
@@ -568,38 +627,17 @@ class ACMultiWrapper(gym.Wrapper):
         states, rewards, truncated, done, infos = super().step(new_actions)
         infos = {_ac_id: infos for _ac_id in self.agent_id}
 
-        new_rewards, new_dones, update_action = self.reward_wrapper(states=states, infos=infos, done=done,actions=new_actions)  # 处理 reward
+        new_rewards, new_dones, opsite_actions_dict, illegal_states_dict = self.reward_wrapper(states=states, infos=infos, done=done,actions=new_actions)  # 处理 reward
         processed_local_attr, processed_global_attr= self.state_wrapper(state=states, forbid_pos=None, infos=infos, dones=new_dones)  # 处理 state
 
-        return_reward = 0
-        # if update_action is not None: # 遇到边界或snir较低的区域，回退一步
-        #     return_reward = new_rewards # 回退的惩罚
-        #     self.no_progress_steps += 1
-        #     forbid_pos = feature_set["current_pos"] # 低区域的坐标，(x_scale, y_scale)
-        #
-        #     states, rewards, truncated, dones, infos = super().step({"drone_1": update_action}) #回退一步
-        #     new_rewards, new_dones, update_action = self.reward_wrapper(states=states, infos=infos, dones=dones,
-        #                                                                 actions=new_actions)  # 处理 reward
-        #     feature_set = self.state_wrapper(state=states, forbid_pos=forbid_pos, infos=infos,
-        #                                      dones=new_dones)  # 处理 state
-
-            # if update_action is not None :  # 如果回退一步依然在snir低的区域
-            #     # raise TypeError("Return to low snir area, check the start position")
-            #     return_reward += -30
-            #     # self.no_progress_steps += 1
-            #
-            #     # 判断终止条件
-            #     _step = int(infos[list(infos.keys())[0]]['step_time'])
-            #     if self.no_progress_steps >= 100 and _step > 300:
-            #         new_dones = True
-            #         # self.actru_trajectory = self.ac_history_pos
-            #         return_reward += -700
-            #         # print("step, 未有进展，则停止")
+        rollback_result = self._apply_reverse_actions(opsite_actions_dict)
+        if rollback_result[0] is not None:
+            new_rewards, new_dones, processed_local_attr, processed_global_attr = rollback_result
 
         if any(new_dones.values()):
             for _id, _val in new_dones.items():
                 new_dones[_id] = True
-            self.actru_trajectory = self.ac_history_pos
+            self.actru_trajectory = self.ac_history_pos.copy()
 
         # Writer
         if self.filepath is not None:

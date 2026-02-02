@@ -60,7 +60,7 @@ if __name__ == "__main__":
     env_config = load_environment_config(exp_config['environment_json'])
     device = f'cuda:{env_config["cuda_id"]}' if torch.cuda.is_available() else 'cpu'
 
-    # 超参数设置
+    # 1. 超参数设置
 
     env_name = exp_config["environment_name"]  # 环境名称
     model_name = exp_config["model_name"]  # 模型结构
@@ -70,7 +70,6 @@ if __name__ == "__main__":
     action_space = env_config["action_space"]
     num_seconds = env_config["num_seconds"]  # 仿真时间
 
-    # create env
     sumo_cfg = path_convert(f"./sumo_envs/{env_name}/{env_name}.sumocfg")
     net_file = path_convert(f"./sumo_envs/{env_name}/{env_name}.net.xml")
     log_file = path_convert(f"./eval_log/log/{env_name}")
@@ -86,7 +85,7 @@ if __name__ == "__main__":
         '100': path_convert(f"./sumo_envs/{env_name}/{env_name}_SNIR_100.txt"),
     }
 
-    # 1. Create Env
+    # 2. Create Env
     env = make_multi_envs(
         ac_ids=env_config['ac_ids'],
         sumo_cfg=sumo_cfg,
@@ -102,25 +101,28 @@ if __name__ == "__main__":
         device=device,
     )
 
-    # 2. Load Model Dict
+    # 3. Load Model Dict
     action_spec = env.action_spec
     policy_gen = policy_module(model_name, action_spec, device)
-    policy_gen.load_model(os.path.join(model_path, "95_actor.pkl"))
+    policy_gen.load_model(os.path.join(model_path, "75_actor.pkl"))
     policy = policy_gen.make_policy_module()
 
-    # 3. Simulation with environment using the policy, ExplorationType.MODE, ExplorationType.RANDOM
+    # 4. Simulation with environment using the policy, ExplorationType.MODE, ExplorationType.RANDOM
     with torch.no_grad(), set_exploration_type(ExplorationType.MODE):
         rollouts = env.rollout(
             policy=policy,
             auto_reset=True,
             auto_cast_to_device=True,
-            break_when_any_done=False,
+            break_when_any_done=True,  # 任何agent done就停止
             max_steps=500
         )
 
-    print(f'actru_trajectory: {len(env.actru_trajectory["drone_1"])}')
+    print(f'actru_trajectory length for drone_1: {len(env.actru_trajectory["drone_1"])}')
+    print(f'actru_trajectory length for drone_2: {len(env.actru_trajectory["drone_2"])}')
+    # print(f'actru_trajectory for drone_1: {env.actru_trajectory["drone_1"]}')
+    # print(f'actru_trajectory for drone_2: {env.actru_trajectory["drone_2"]}')
     
-    # 进行可视化
+    # 5. 进行可视化
     render_map(
         x_min=env.x_min,
         y_min=env.y_min,

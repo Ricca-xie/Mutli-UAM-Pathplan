@@ -45,9 +45,9 @@ if __name__ == "__main__":
     log_files = [
         path_convert
             (f'real_time/{exp_config["environment_name"]}/P{env_config["passenger_len"]}/speed_{env_config["speed"]}/snir_{env_config["snir_min"]}/{model_name}/{param_name}/logs/{i}.monitor.csv')
-        for i in range(10) # 环境数不在config里
+        for i in range(5) # 环境数不在config里
     ]
-    plot_reward_curve(log_files, fill_outliers=False, output_file=path_convert(f'./eval_image/converge/{exp_config["environment_name"]}_P{env_config["passenger_len"]}_S{env_config["snir_min"]}_{model_name}_{param_name}_reward_curve.png'))
+    plot_reward_curve(log_files, fill_outliers=False, output_file=path_convert(f'./eval_log/image/converge/{exp_config["environment_name"]}/P{env_config["passenger_len"]}_speed_{env_config["speed"]}_S{env_config["snir_min"]}_{model_name}_{param_name}_reward_curve.png'))
 
     #####Berlin######
     # multi_log_files = {

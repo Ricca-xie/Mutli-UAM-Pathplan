@@ -23,7 +23,7 @@
   },
 
   "passenger_info": {
-    "num_seconds": 500,
+    "num_seconds": 800,
     "passenger_seq": {
       "step_0": [
         [[13500, 8563], [8894, 7055]],
@@ -40,7 +40,7 @@
   "speed": 300,
   "snir_min": -20,
   "features_dim": 2048,
-  "num_seconds": 500,
+  "num_seconds": 800,
   "n_steps": 800,
   "lr": 5e-5,
   "batch_size": 16,

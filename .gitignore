@@ -55,3 +55,4 @@ tensorboard_mappo/
 *.png
 *.jpg
 2026-*/
+reward_logic.md

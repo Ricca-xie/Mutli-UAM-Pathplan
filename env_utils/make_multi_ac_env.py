@@ -25,6 +25,8 @@ def make_multi_envs(
         radio_map_files:Dict[str, str],
         snir_min:int,
         log_file:str,
+        min_safe_ac_distance: float = 300.0,
+        reach_dist_multiplier: float = 3.0,
         device:str='cpu',
     ):
     ac_env = ACSNIREnvironment(
@@ -37,8 +39,25 @@ def make_multi_envs(
         ac_ids=ac_ids,
         use_gui=use_gui,
     )
-    ac_env = ACMultiWrapper(ac_env, aircraft_inits=aircraft_inits, passenger_info=passenger_info, snir_min=snir_min, filepath=log_file)
-    ac_env = ACEnvironmentPZ(ac_env, action_space)
+    ac_env = ACMultiWrapper(
+        ac_env,
+        aircraft_inits=aircraft_inits,
+        passenger_info=passenger_info,
+        snir_min=snir_min,
+        filepath=log_file,
+        min_safe_ac_distance=min_safe_ac_distance,
+        reach_dist_multiplier=reach_dist_multiplier,
+    )
+    
+    # Detect actual grid sizes by doing a single reset
+    _, processed_global_obs, _ = ac_env.reset()
+    actual_snir_size = processed_global_obs["complete_snir"].shape[0]
+    actual_uncertainty_size = processed_global_obs["complete_uncertainty"].shape[0]
+    
+    # Create PZ environment with correct grid sizes
+    ac_env = ACEnvironmentPZ(ac_env, action_space, 
+                            snir_size=actual_snir_size, 
+                            uncertainty_size=actual_uncertainty_size)
     ac_env = PettingZooWrapper(
         ac_env,
         group_map={'agents':ac_ids}, # agent 可以分类, 例如不同动作空间大小
@@ -64,6 +83,8 @@ def make_parallel_env(
         radio_map_files:Dict[str, str],
         snir_min:int,
         log_file:str,
+        min_safe_ac_distance: float = 300.0,
+        reach_dist_multiplier: float = 3.0,
         device:str='cpu'
     ):
     env = ParallelEnv(
@@ -80,6 +101,8 @@ def make_parallel_env(
             "aircraft_inits":aircraft_inits,
             "radio_map_files":radio_map_files,
             "snir_min":snir_min,
+            "min_safe_ac_distance": min_safe_ac_distance,
+            "reach_dist_multiplier": reach_dist_multiplier,
             "log_file": log_file+f'/{i}',
             "device": device,
         }

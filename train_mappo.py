@@ -3,6 +3,7 @@ import json
 import tqdm
 import time
 import torch
+import argparse
 # import argparse
 # from loguru import logger
 import sys
@@ -60,6 +61,7 @@ def train(exp_config_path:str, num_envs:int=1):
     with open(exp_config_path, 'r') as file:
         exp_config = json.load(file)
     env_config = load_environment_config(exp_config['environment_json'])
+    passenger_info = load_environment_config(exp_config['passenger_json'])
     device = f'cuda:{env_config["cuda_id"]}' if torch.cuda.is_available() else 'cpu'
     print(f'device: {device}')
 
@@ -71,7 +73,7 @@ def train(exp_config_path:str, num_envs:int=1):
     model_name = exp_config["model_name"]  # 模型结构
 
     aircraft_inits = build_aircraft_inits(env_config)
-    passenger_info = env_config["passenger_info"]
+    passenger_info = passenger_info["passenger_info"]
     action_space = env_config["action_space"]
     num_seconds = env_config["num_seconds"]  # 仿真时间
     frames_per_batch = num_envs*env_config["num_seconds"]*2 # 差不多是 2 轮游戏
@@ -112,7 +114,8 @@ def train(exp_config_path:str, num_envs:int=1):
         num_seconds=num_seconds,
         action_space=action_space,
         use_gui=False,
-        log_file=log_path
+        log_file=log_path,
+        reach_dist_multiplier=env_config.get("reach_dist_multiplier", 3.0)
     )
 
 
@@ -177,6 +180,9 @@ def train(exp_config_path:str, num_envs:int=1):
     total_time = 0
     total_frames = 0  # 当前训练的 frames
     sampling_start = time.time()
+    last_k_iters = 10
+    best_reward_last_k = float('-inf')
+    best_iter_last_k = None
 
     for i, tensordict_data in enumerate(collector):
         pbar.update(tensordict_data.numel())
@@ -227,7 +233,7 @@ def train(exp_config_path:str, num_envs:int=1):
         training_tds = torch.stack(training_tds)
 
         # More logs
-        log_training(
+        log_info = log_training(
             tb_logger,
             training_tds,
             tensordict_data,
@@ -239,18 +245,56 @@ def train(exp_config_path:str, num_envs:int=1):
             total_frames,
             step=i,
         )
+        # 每10个迭代保存一次模型
+        # if (i+1) % 10 == 0:
+        #     policy_gen.save_model(os.path.join(model_path, f'actor_iter_{i+1}.pkl'))
+        #     value_gen.save_model(os.path.join(model_path, f'critic_iter_{i+1}.pkl'))
+        #     # print(f"Saved model at iteration {i+1}, episode_reward_mean={log_info['train/reward/episode_reward_mean']:.6f}")
 
-        # 保存模型
-        if i % 5 == 0:
-            policy_gen.save_model(os.path.join(model_path, f'{i}_actor.pkl'))
-            value_gen.save_model(os.path.join(model_path, f'{i}_critic.pkl'))
+        # 最后 10 个迭代中保存最优模型
+        if i >= n_iters - last_k_iters:
+            current_reward = log_info["train/reward/episode_reward_mean"]
+            # 保存该模型
+            policy_gen.save_model(os.path.join(model_path, f'actor_iter_{i+1}.pkl'))
+            value_gen.save_model(os.path.join(model_path, f'critic_iter_{i+1}.pkl'))
+            if current_reward > best_reward_last_k:
+                best_reward_last_k = current_reward
+                best_iter_last_k = i
+                policy_gen.save_model(os.path.join(model_path, 'best_actor.pkl'))
+                value_gen.save_model(os.path.join(model_path, 'best_critic.pkl'))
+                print(f"Update best model in last {last_k_iters} iters: iter={best_iter_last_k}, episode_reward_mean={best_reward_last_k:.6f}")
 
         sampling_start = time.time()
 
 
 if __name__ == "__main__":
-    scenario_name = "beijing"
-    model_name = "local_all_mlp" # local_all_mlp
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--scenario_name",
+        type=str,
+        default="danmark",
+        choices=["beijing", "danmark", "detroit","Hamburg","Hatay","Silicon"],
+        help="Scenario name used to select exp config",
+    )
+    args = parser.parse_args()
+
+    scenario_name = args.scenario_name
+    scenario_to_model = {
+        "beijing": "local_all_mlp_beijing",
+        "danmark": "local_all_mlp_danmark",
+        "detroit": "local_all_mlp_detroit",
+        "Hamburg": "local_all_mlp_Hamburg",
+        "Hatay": "local_all_mlp_Hatay",
+        "Silicon": "local_all_mlp_Silicon",
+    }
+
+    if scenario_name not in scenario_to_model:
+        raise ValueError(
+            f"Unknown scenario_name: {scenario_name}. "
+            f"Available scenarios: {list(scenario_to_model.keys())}"
+        )
+
+    model_name = scenario_to_model[scenario_name]  
     train(
         num_envs=5, # 同时开启的环境数
         exp_config_path=path_convert(f'./configs/exp_configs/{model_name}.json')

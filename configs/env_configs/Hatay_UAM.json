@@ -1,0 +1,52 @@
+{
+  "aircraft_inits": {
+    "drone_1": {
+      "aircraft_type": "drone",
+      "action_type": "horizontal_multi_movement",
+      "position": [3000, 2700, 100],
+      "speed": 300,
+      "heading": [1, 1, 0],
+      "communication_range": 60,
+      "if_sumo_visualization": false,
+      "img_file": "./asset/drone.png"
+    },
+    "drone_2": {
+      "aircraft_type": "drone",
+      "action_type": "horizontal_multi_movement",
+      "position": [4700, 8400, 100],
+      "speed": 300,
+      "heading": [1, 1, 0],
+      "communication_range": 60,
+      "if_sumo_visualization": false,
+      "img_file": "./asset/drone.png"
+    },
+    "drone_3": {
+      "aircraft_type": "drone",
+      "action_type": "horizontal_multi_movement",
+      "position": [7800, 9300, 100],
+      "speed": 300,
+      "heading": [1, 1, 0],
+      "communication_range": 60,
+      "if_sumo_visualization": false,
+      "img_file": "./asset/drone.png"
+    }
+
+  },
+  "ac_ids": ["drone_1", "drone_2","drone_3"],
+  "action_space": {
+    "drone_1": 8,
+    "drone_2": 8,
+    "drone_3": 8
+  },
+  "passenger_len": 2,
+  "speed": 300,
+  "snir_min": -25,
+  "min_safe_ac_distance": 500,  
+  "reach_dist_multiplier": 2,  
+  "features_dim": 2048,
+  "num_seconds": 800,
+  "n_steps": 800,
+  "lr": 5e-5,
+  "batch_size": 16,
+  "cuda_id": 1
+}

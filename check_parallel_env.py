@@ -59,7 +59,9 @@ if __name__ == '__main__':
         num_seconds=500,
         action_space=action_space,
         use_gui=False,
-        log_file=log_file
+        log_file=log_file,
+        snir_min=-15,
+        reach_dist_multiplier=3.0
     )
     rollouts = tsc_env.rollout(1_000, break_when_any_done=False)
     for r in rollouts:

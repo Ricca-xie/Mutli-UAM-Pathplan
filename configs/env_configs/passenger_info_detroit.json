@@ -1,0 +1,21 @@
+{
+  "passenger_info": {
+    "num_seconds": 800,
+    "use_poisson": true,
+    "initial_passenger_count": 2,
+    "passenger_config": [
+      {
+        "id":1,
+        "start_center": [2000, 4500],
+        "end_center": [4500, 7200],
+        "radius_multiplier": 3
+      },
+      {
+        "id":2,
+        "start_center": [8600, 3800],
+        "end_center": [9500, 10000],
+        "radius_multiplier": 0.1
+      }
+    ]
+  }
+}

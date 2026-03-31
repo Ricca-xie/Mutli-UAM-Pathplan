@@ -50,15 +50,42 @@ class CriticNetwork(nn.Module):
         )
         self.global_uncertainty_cnn_output_dim = 32 * 2 * 2  # 128
         
+        # Encoder for local_other_ac_attr (agent_num-1, 9) -> feature vector
+        # 输入: (..., agent_num-1, 9), 编码后聚合为固定维度
+        self.other_ac_feature_dim = 16
+        self.other_ac_encoder = nn.Sequential(
+            nn.Linear(9, 16),
+            nn.ReLU(),
+            nn.Linear(16, self.other_ac_feature_dim)
+        )
+        
         # Calculate input dimension for MLP
         # 固定维度：
         # - agent_id: 1 -> embedding 后是 agent_embedding_dim (16)
         # - local_ac_attr: 9
+        # - local_other_ac_attr: (agent_num-1, 9) -> 编码+平均池化后 16
         # - local_snir_attr: 25 (5x5) -> CNN 后是 128
         # - local_uncertainty_attr: 25 (5x5) -> CNN 后是 128
-        # - global_passen_attr: 20
+        # - global_passen_attr: 动态 (passen_num * (agents_num + 8))
+        # - global_passen_mask: 动态 (passen_num)
         # - global_complete_uncertainty: 2916 (54x54) -> CNN 后是 128
-        self.input_dim = agent_embedding_dim + 9 + self.snir_cnn_output_dim + self.uncertainty_cnn_output_dim + 20 + self.global_uncertainty_cnn_output_dim
+        # 注意：global_passen_attr维度由passen_num动态确定，使用线性层压缩
+        self.passen_feature_dim = 16  # passen features 压缩后的维度
+        self.passen_input_dim = max_agents + 8
+        self.passen_encoder = nn.Sequential(
+            nn.Linear(self.passen_input_dim, 32),
+            nn.ReLU(),
+            nn.Linear(32, self.passen_feature_dim)
+        )
+        self.input_dim = (
+            agent_embedding_dim
+            + 9
+            + self.other_ac_feature_dim
+            + self.snir_cnn_output_dim
+            + self.uncertainty_cnn_output_dim
+            + self.passen_feature_dim
+            + self.global_uncertainty_cnn_output_dim
+        )
         self.mlp = nn.Sequential(
             nn.Linear(self.input_dim, 256),
             nn.LayerNorm(256),
@@ -70,7 +97,7 @@ class CriticNetwork(nn.Module):
         )
 
     def forward(self, x):
-        agent_id, local_ac_attr, local_snir_attr, local_uncertainty_attr = x["agent_id"], x["local_ac_attr"], x["local_snir_attr"], x["local_uncertainty_attr"]
+        agent_id, local_ac_attr, local_other_ac_attr, local_snir_attr, local_uncertainty_attr = x["agent_id"], x["local_ac_attr"], x["local_other_ac_attr"], x["local_snir_attr"], x["local_uncertainty_attr"]
         global_passen_attr, global_passen_mask, global_complete_snir, global_complete_uncertainty = x["global_passen_attr"], x["global_passen_mask"], x["global_complete_snir"],x["global_complete_uncertainty"]
 
         # 前三个维度包含 n_envs, batchsize 和 n_agents，数量可能有变化(可能有三个维度，可能有四个维度)
@@ -87,6 +114,15 @@ class CriticNetwork(nn.Module):
         # -------- Local AC attributes (保持不变) --------
         # local_ac_attr 展平后固定是 9 维
         local_ac_attr = local_ac_attr.view(*env_batch_nagents, 9)
+        
+        # -------- Local other AC attributes --------
+        # local_other_ac_attr shape: (..., agent_num-1, 9)
+        # 编码后聚合: (..., agent_num-1, 9) -> (..., agent_num-1, 16) -> (..., 16)
+        other_ac_shape = local_other_ac_attr.shape[:-1]
+        other_ac_reshaped = local_other_ac_attr.view(-1, 9)  # (N, 9)
+        other_ac_encoded = self.other_ac_encoder(other_ac_reshaped)  # (N, 16)
+        other_ac_encoded = other_ac_encoded.view(*other_ac_shape, -1)  # (..., agent_num-1, 16)
+        other_ac_features = other_ac_encoded.mean(dim=-2)  # (..., 16) 平均池化
 
         # -------- CNN for local_snir_attr (5x5) --------
         # local_snir_attr shape: (..., 5, 5)
@@ -104,31 +140,52 @@ class CriticNetwork(nn.Module):
         # Reshape back: (..., 128)
         uncertainty_features = uncertainty_features.view(*env_batch_nagents, -1)
 
-        # -------- Global passen attributes (保持不变) --------
-        # global_passen_attr 展平后固定是 20 维
-        global_passen_attr = global_passen_attr.view(*env_batch_nagents, 20)
+        # -------- Global passen attributes (动态处理) --------
+        # global_passen_attr shape: (..., passen_num, agents_num+8)
+        # pad/trim to fixed input dim (max_agents + 8)
+        if global_passen_attr.shape[-1] < self.passen_input_dim:
+            pad_size = self.passen_input_dim - global_passen_attr.shape[-1]
+            global_passen_attr = F.pad(global_passen_attr, (0, pad_size))
+        elif global_passen_attr.shape[-1] > self.passen_input_dim:
+            global_passen_attr = global_passen_attr[..., :self.passen_input_dim]
+        
+        # 应用mask：mask=0表示有效，mask=1表示无效
+        global_passen_mask_expanded = global_passen_mask.unsqueeze(-1)  # (..., passen_num, 1)
+        global_passen_attr_masked = global_passen_attr * (1 - global_passen_mask_expanded)
+        
+        # 编码passen属性：(..., passen_num, agents_num+8) -> (..., passen_num, 16)
+        passen_shape = global_passen_attr_masked.shape[:-1]
+        passen_reshaped = global_passen_attr_masked.view(-1, global_passen_attr_masked.shape[-1])  # (N, agents_num+8)
+        passen_encoded = self.passen_encoder(passen_reshaped)  # (N, 16)
+        passen_encoded = passen_encoded.view(*passen_shape, -1)  # (..., passen_num, 16)
+        
+        # 聚合passen特征（平均池化）: (..., passen_num, 16) -> (..., 16)
+        passen_features = passen_encoded.mean(dim=-2)  # (..., 16)
 
-        # -------- CNN for global_complete_uncertainty (54x54) --------
-        # global_complete_uncertainty shape: (..., 54, 54)
-        # Reshape for CNN: (N, 1, 54, 54)
-        global_uncertainty_reshaped = global_complete_uncertainty.view(-1, 1, 54, 54)
-        global_uncertainty_features = self.global_uncertainty_cnn(global_uncertainty_reshaped)  # (N, 1024)
-        # Reshape back: (..., 1024)
+        # -------- CNN for global_complete_uncertainty (dynamic size) --------
+        # global_complete_uncertainty shape: (..., uncertainty_size, uncertainty_size)
+        # Dynamically get the uncertainty matrix size from the input tensor
+        uncertainty_size = global_complete_uncertainty.shape[-1]
+        # Reshape for CNN: (N, 1, uncertainty_size, uncertainty_size)
+        global_uncertainty_reshaped = global_complete_uncertainty.view(-1, 1, uncertainty_size, uncertainty_size)
+        global_uncertainty_features = self.global_uncertainty_cnn(global_uncertainty_reshaped)  # (N, 128)
+        # Reshape back: (..., 128)
         global_uncertainty_features = global_uncertainty_features.view(*env_batch_nagents, -1)
 
         # -------- Concat features --------
         features = torch.cat(
             [
-                agent_id_emb,      # (..., agent_embedding_dim)
+                agent_id_emb,      # (..., agent_embedding_dim=16)
                 local_ac_attr,      # (..., 9)
+                other_ac_features,  # (..., 16) 其他飞机特征
                 snir_features,      # (..., 128)
                 uncertainty_features, # (..., 128)
-                global_passen_attr,  # (..., 20)
-                global_uncertainty_features, # (..., 1024)
+                passen_features,    # (..., 16) 聚合的passen特征
+                global_uncertainty_features, # (..., 128)
             ],
             dim=-1
         )
-
+        
         # -------- Flatten leading dims for MLP --------
         features = features.view(-1, self.input_dim)
 

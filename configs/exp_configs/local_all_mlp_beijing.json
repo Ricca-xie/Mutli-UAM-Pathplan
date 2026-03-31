@@ -1,5 +1,6 @@
 {
     "environment_name": "beijing_UAM",
     "environment_json": "beijing_UAM.json",
+    "passenger_json": "passenger_info_beijing.json",
     "model_name": "local_all_mlp"
 }

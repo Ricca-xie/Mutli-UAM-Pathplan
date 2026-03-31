@@ -7,12 +7,14 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, BoundaryNorm
+from pathlib import Path
 
 
 def render_map(
         x_min, y_min, x_max, y_max, resolution, grid_z,
         trajectories, goal_points, speed, snir_threshold,
-        img_path
+    img_path,
+    background_img_path=None
 ) -> None:
     fig, ax = plt.subplots()
 
@@ -26,10 +28,22 @@ def render_map(
     new_grid_z = generate_new_grid_z(0, 0, x_max, y_max, resolution, grid_z, scale=speed, snir_threshold=snir_threshold) # 匹配UAM每一步飞行的距离
     # fined_grid_z = generate_new_grid_z(0, 0, x_max, y_max, resolution, grid_z, scale=100, snir_threshold=snir_threshold) # 更细节的map
 
-    plot_snir_map(ax, 0, 0, x_max, y_max, snir_threshold, new_grid_z)  # 绘制 SNIR
+    has_background = background_img_path is not None and Path(background_img_path).exists()
+    if has_background:
+        bg_img = plt.imread(background_img_path)
+        ax.imshow(
+            bg_img,
+            extent=(x_min, x_max, y_min, y_max),
+            origin='lower',
+            zorder=0,
+            alpha=0.7,
+        )
+
+    snir_alpha = 0.5 if has_background else 0.7
+    plot_snir_map(ax, 0, 0, x_max, y_max, snir_threshold, new_grid_z, alpha=snir_alpha)  # 绘制 SNIR
     # plot_snir_binary(ax, 0, 0, resolution, new_grid_z, snir_min) # 绘制 SNIR 的二值图
 
-    plot_trajectories(ax, trajectories)  # 绘制 aircraft 的轨迹
+    plot_trajectories(ax, trajectories, end_points=end_points)  # 绘制 aircraft 的轨迹
     plot_goal_points(ax, start_points, color='#1e90ff', marker=">", point_type="S")  # 绘制乘客起点
     plot_goal_points(ax, end_points, color='#1e90ff', marker="o", point_type="D")  # 绘制乘客终点
 
@@ -88,12 +102,12 @@ def plot_snir_binary(ax, x_max, y_max, resolution, grid_z, snir_min):
     cbar.ax.set_yticklabels(['-inf', str(threshold), 'inf'])
 
 
-def plot_snir_map(ax, x_min, y_min, x_max, y_max, threshold, grid_z):
+def plot_snir_map(ax, x_min, y_min, x_max, y_max, threshold, grid_z, alpha=0.7):
     """绘制 SNIR 的底图
     """
     # 设置 NaN 的颜色为黑色
     grid_z_masked = np.where(grid_z <= threshold, np.nan, grid_z)
-    cmap = plt.cm.viridis
+    cmap = plt.cm.viridis.copy()
     cmap.set_bad(color='black')
 
     # grid_z_masked = grid_z.copy()
@@ -101,8 +115,9 @@ def plot_snir_map(ax, x_min, y_min, x_max, y_max, threshold, grid_z):
 
     # 绘制 grid_z 数值
     cax = ax.imshow(grid_z_masked, extent=(x_min, x_max, y_min, y_max), origin='lower',cmap=cmap) # 能和sinr原始底图对应
-    # 修改颜色低透明度
-    cax.set_alpha(0.7)
+    # 黑色区域（NaN）保持不透明，其余区域按 alpha 透明
+    alpha_map = np.where(np.isnan(grid_z_masked), 0.7, alpha)
+    cax.set_alpha(alpha_map)
 
     # 添加颜色条
     plt.colorbar(cax, ax=ax)
@@ -136,7 +151,7 @@ def plot_snir_map(ax, x_min, y_min, x_max, y_max, threshold, grid_z):
 #
 #     # 添加图例
 #     ax.legend()
-def plot_trajectories(ax, trajectories):
+def plot_trajectories(ax, trajectories, end_points=None):
     """绘制多架无人机轨迹
     trajectories: dict
         key   -> drone_id (e.g. 'drone_1')
@@ -145,7 +160,20 @@ def plot_trajectories(ax, trajectories):
 
     colors = ['#e34a33', '#3182bd', '#31a354', '#756bb1']  # 可扩展
     markersize_start = 60
-    markersize_end = 60
+
+    def _format_uam_name(drone_id):
+        if isinstance(drone_id, str) and drone_id.startswith("drone_"):
+            suffix = drone_id.split("drone_")[-1]
+            if suffix.isdigit():
+                return f"UAM{suffix}"
+        return str(drone_id)
+
+    def _extract_uam_index(drone_id):
+        if isinstance(drone_id, str) and drone_id.startswith("drone_"):
+            suffix = drone_id.split("drone_")[-1]
+            if suffix.isdigit():
+                return int(suffix)
+        return None
 
     for idx, (drone_id, path) in enumerate(trajectories.items()):
         if not path:
@@ -155,6 +183,8 @@ def plot_trajectories(ax, trajectories):
         x_coords, y_coords = zip(*path)
 
         color = colors[idx % len(colors)]
+        uam_name = _format_uam_name(drone_id)
+        uam_idx = _extract_uam_index(drone_id)
 
         # 起点
         ax.scatter(
@@ -164,34 +194,42 @@ def plot_trajectories(ax, trajectories):
             marker='*',
             zorder=5
         )
-        ax.annotate(
-            f"{drone_id} start",
-            xy=(x_coords[0], y_coords[0]),
-            xytext=(x_coords[0] + 50, y_coords[0] + 50),
-            fontsize=8
-        )
-
         # 轨迹线
+        uam_label = f"UAM {uam_idx}" if uam_idx is not None else drone_id
         ax.plot(
             x_coords,
             y_coords,
             c=color,
             linewidth=2,
-            label=f"{drone_id} (RL)"
+            label=uam_label
         )
 
-        # 终点 / 当前点
-        ax.scatter(
-            x_coords[-1], y_coords[-1],
-            s=markersize_end,
-            c=color,
-            marker='*',
-            zorder=5
-        )
+        # 终点 / 当前点（不绘制marker，仅标注文本）
+        current_x, current_y = x_coords[-1], y_coords[-1]
+        best_offset = (-80, -80)
+
+        # 按该 trajectory 最后落点匹配最近终点D
+        target_d_label = None
+        if end_points:
+            nearest_d_point = min(
+                end_points,
+                key=lambda d_pos: np.hypot(current_x - d_pos[0], current_y - d_pos[1])
+            )
+            target_d_label = (nearest_d_point[0] + 40, nearest_d_point[1] + 40)
+
+        # 直接把 Ux current 放到 Dx 文本右下方（固定偏移，不做重叠判断）
+        if target_d_label is not None:
+            dx_right_down = 160
+            dy_right_down = -250
+            best_offset = (
+                (target_d_label[0] + dx_right_down) - current_x,
+                (target_d_label[1] + dy_right_down) - current_y,
+            )
+
         ax.annotate(
-            f"{drone_id} current",
+            f"{uam_name} current",
             xy=(x_coords[-1], y_coords[-1]),
-            xytext=(x_coords[-1] - 80, y_coords[-1] - 80),
+            xytext=(x_coords[-1] + best_offset[0], y_coords[-1] + best_offset[1]),
             fontsize=8
         )
 

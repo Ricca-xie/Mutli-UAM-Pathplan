@@ -1,0 +1,6 @@
+{
+    "environment_name": "danmark_UAM",
+    "environment_json": "danmark_UAM.json",
+    "passenger_json": "passenger_info_danmark.json",
+    "model_name": "local_all_mlp"
+}

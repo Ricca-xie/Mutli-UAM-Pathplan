@@ -1,0 +1,33 @@
+{
+  "passenger_info": {
+    "num_seconds": 800,
+    "use_poisson": true,
+    "initial_passenger_count": 4,
+    "passenger_config": [
+      {
+        "id":1,
+        "start_center": [2200, 8000],
+        "end_center": [5100, 6100],
+        "radius_multiplier": 3
+      },
+      {
+        "id":1,
+        "start_center": [1650, 8500],
+        "end_center": [1900, 10500],
+        "radius_multiplier": 3
+      },
+      {
+        "id":2,
+        "start_center": [9000, 2000],
+        "end_center": [7500, 4200],
+        "radius_multiplier": 0.1
+      },
+      {
+        "id":2,
+        "start_center": [7800, 3000],
+        "end_center": [9200, 6200],
+        "radius_multiplier": 0.1
+      }
+    ]
+  }
+}

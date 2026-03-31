@@ -1,0 +1,6 @@
+{
+    "environment_name": "Silicon_UAM",
+    "environment_json": "Silicon_UAM.json",
+    "passenger_json": "passenger_info_Silicon.json",
+    "model_name": "local_all_mlp"
+}

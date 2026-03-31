@@ -1,0 +1,43 @@
+{
+  "passenger_info": {
+    "num_seconds": 800,
+        "use_poisson": false,
+        "use_arrival_schedule": true,
+        "initial_passenger_count": 2,
+    "passenger_config": [
+            {
+                "id": 1,
+                "start_center": [3800, 4300],
+                "end_center": [2600, 2300],
+                "radius_multiplier": 0.1
+            },
+            {
+                "id": 2,
+                "start_center": [4300, 4500],
+                "end_center": [4100, 8200],
+                "radius_multiplier": 0.1
+            },
+            {
+                "id": 3,
+                "start_center": [5000, 5200],
+                "end_center": [7000, 9100],
+                "radius_multiplier": 0.1,
+                "arrival_mean": 10
+            },
+            {
+                "id": 3,
+                "start_center": [5500, 4000],
+                "end_center": [7800, 9000],
+                "radius_multiplier": 0.1,
+                "arrival_mean": 10
+            },
+            {
+                "id": 3,
+                "start_center": [5300, 4600],
+                "end_center": [8100, 9300],
+                "radius_multiplier": 0.1,
+                "arrival_mean": 12
+            }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+{
+    "environment_name": "Hamburg_UAM",
+    "environment_json": "Hamburg_UAM.json",
+    "passenger_json": "passenger_info_Hamburg.json",
+    "model_name": "local_all_mlp"
+}

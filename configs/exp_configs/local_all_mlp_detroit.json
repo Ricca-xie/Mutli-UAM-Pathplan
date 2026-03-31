@@ -1,0 +1,6 @@
+{
+    "environment_name": "detroit_UAM",
+    "environment_json": "detroit_UAM.json",
+    "passenger_json": "passenger_info_detroit.json",
+    "model_name": "local_all_mlp"
+}
